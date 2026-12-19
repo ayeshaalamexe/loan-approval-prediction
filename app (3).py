@@ -102,85 +102,7 @@ def predict(b, name, row):
     return float(predict_many(b, name, [row])[0])
 
 
-import io
-import json
-import re
-import streamlit.components.v1 as components
-
-VOICE_FIELDS = {"f_gender": "Gender", "f_married": "Married", "f_deps": "Dependents", "f_edu": "Education",
-                "f_selfemp": "Self employed", "f_area": "Property area", "f_credit": "Credit history",
-                "f_term": "Loan term", "f_inc": "Applicant income", "f_co": "Co-applicant income",
-                "f_amt": "Loan amount"}
 TERMS = [360, 180, 480, 300, 240, 120, 84, 60, 36, 12]
-
-
-def parse_voice(text):
-    """Pull form values out of a spoken sentence (English)."""
-    t = text.lower().replace(",", "").replace("-", " ")
-    out, num = {}, r"(\d+(?:\.\d+)?)"
-
-    def grab(pattern):
-        nonlocal t
-        m = re.search(pattern, t)
-        if m:
-            t = t.replace(m.group(0), " ", 1)
-            return float(m.group(1))
-        return None
-
-    v = grab(r"co ?applicant(?: income)?\D{0,15}" + num)
-    if v is not None: out["f_co"] = int(min(v, 100000))
-    v = grab(num + r"\s*months?") or grab(r"term\D{0,15}" + num)
-    if v is not None and int(v) in TERMS: out["f_term"] = int(v)
-    if re.search(r"no dependents?", t): out["f_deps"] = 0
-    else:
-        v = grab(num + r"\s*dependents?")
-        if v is None: v = grab(r"dependents?\D{0,10}" + num)
-        if v is not None: out["f_deps"] = int(min(v, 3))
-    v = grab(r"income\D{0,15}" + num)
-    if v is not None: out["f_inc"] = int(min(v, 200000))
-    v = grab(r"loan(?: amount)?\D{0,15}" + num)
-    if v is not None:
-        out["f_amt"] = int(min(max(v / 1000 if v > 700 else v, 1), 700))
-    if re.search(r"(no|bad|poor|without) credit|credit(?: history)? (is )?(bad|poor|no)", t): out["f_credit"] = 0.0
-    elif "credit" in t and re.search(r"good|yes|clear|clean|meets|fine", t): out["f_credit"] = 1.0
-    if re.search(r"not graduate|non graduate|undergraduate", t): out["f_edu"] = "Not Graduate"
-    elif "graduate" in t: out["f_edu"] = "Graduate"
-    if re.search(r"unmarried|not married|single", t): out["f_married"] = "No"
-    elif "married" in t: out["f_married"] = "Yes"
-    if re.search(r"not self|salaried", t): out["f_selfemp"] = "No"
-    elif "self employed" in t: out["f_selfemp"] = "Yes"
-    if re.search(r"semi ?urban", t): out["f_area"] = "Semiurban"
-    elif "urban" in t: out["f_area"] = "Urban"
-    elif "rural" in t: out["f_area"] = "Rural"
-    if re.search(r"female|woman|girl", t): out["f_gender"] = "Female"
-    elif re.search(r"\bmale\b|\bman\b|\bboy\b", t): out["f_gender"] = "Male"
-    return out
-
-
-def transcribe(wav_bytes, lang):
-    import speech_recognition as sr  # pip install SpeechRecognition (needs internet for Google's recognizer)
-    r = sr.Recognizer()
-    with sr.AudioFile(io.BytesIO(wav_bytes)) as src:
-        audio = r.record(src)
-    return r.recognize_google(audio, language=lang)
-
-
-def speak_button(text, lang="en-US"):
-    html = f"""
-    <button id="b" style="padding:8px 14px;border-radius:8px;border:1px solid #888;cursor:pointer;
-      font-size:15px">🔊 Read result aloud</button>
-    <script>
-      const t = {json.dumps(text)};
-      document.getElementById('b').onclick = () => {{
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(t); u.lang = {json.dumps(lang)}; u.rate = 0.95;
-        speechSynthesis.speak(u);
-      }};
-    </script>"""
-    if hasattr(st, "iframe"):          # newer Streamlit
-        st.iframe(html, height=55)
-    else:
-        components.html(html, height=55)
 
 
 
@@ -268,18 +190,12 @@ def render_face_card(p, model_label):
 
 # ---------- Sidebar ----------
 st.sidebar.title("🏦 Loan Approval Prediction")
-up = st.sidebar.file_uploader("Dataset CSV (Loan Prediction Problem)", type="csv")
-path = up if up else "loan_data.csv"
 try:
-    b = build(path)
+    b = build("loan_data.csv")
 except FileNotFoundError:
-    st.error("Upload the dataset CSV in the sidebar, or place `loan_data.csv` next to app.py.")
+    st.error("Place `loan_data.csv` next to app.py.")
     st.stop()
 model_name = st.sidebar.selectbox("Model", list(b["models"].keys()), index=2)
-with st.sidebar.expander("🎙️ Voice settings"):
-    voice_on = st.checkbox("Enable voice", value=True)
-    tts_lang = st.selectbox("Read-aloud voice", ["en-US", "en-GB", "en-IN"])
-    stt_lang = st.selectbox("I will speak in", ["en-PK", "en-IN", "en-US"])
 st.sidebar.warning(DISCLAIMER)
 
 st.title("Loan Approval Prediction")
@@ -295,35 +211,6 @@ with tab1:
     for k, v in dict(f_gender="Male", f_married="Yes", f_deps=0, f_edu="Graduate", f_selfemp="No", f_area="Urban",
                      f_credit=1.0, f_term=360, f_inc=5000, f_co=0, f_amt=130).items():
         st.session_state.setdefault(k, v)
-
-    if voice_on:
-        with st.expander("🎙️ Speak your details (optional)"):
-            st.caption("Example: \"income 6000, co-applicant income 1000, loan amount 150, 360 months, 1 dependent, "
-                       "graduate, married, urban, good credit history\"")
-            if hasattr(st, "audio_input"):
-                rec = st.audio_input("Press the mic, speak, then stop")
-                if rec is not None and st.session_state.get("voice_sig") != hash(rec.getvalue()):
-                    st.session_state["voice_sig"] = hash(rec.getvalue())
-                    try:
-                        said = transcribe(rec.getvalue(), stt_lang)
-                        found = parse_voice(said)
-                        for k, v in found.items():
-                            st.session_state[k] = v
-                        st.session_state["voice_msg"] = (said, found, None)
-                    except Exception as ex:
-                        st.session_state["voice_msg"] = (None, {}, f"{type(ex).__name__}: {ex}")
-                msg = st.session_state.get("voice_msg")
-                if msg:
-                    said, found, err = msg
-                    if err:
-                        st.error("Could not understand the audio. Check the internet connection and that "
-                                 f"`SpeechRecognition` is installed. ({err})")
-                    else:
-                        st.write(f"🗣️ I heard: *{said}*")
-                        st.success("Filled in: " + (", ".join(VOICE_FIELDS[k] for k in found) or "nothing recognised") +
-                                   ". Please check the form below, then press the button.")
-            else:
-                st.info("Voice recording needs a newer Streamlit: `pip install -U streamlit`.")
 
     form_col, face_col = st.columns([3, 1.3], gap="large")
     c1, c2, c3 = form_col.columns(3)
@@ -366,9 +253,6 @@ with tab1:
                        "and this can change a lot with the details below.")
             st.toast("Don't worry, small changes can move this a lot. See the plan below.", icon="💪")
         st.progress(float(p))
-        spoken = [f"The model sees about a {p:.0%} likelihood of approval. " +
-                  ("This looks promising." if p >= 0.7 else "This is leaning positive." if p >= 0.5
-                   else "There is room to grow.")]
 
         # ---- Action plan: realistic changes the user CAN make (never sensitive attributes) ----
         if p >= 0.85:
@@ -408,7 +292,6 @@ with tab1:
                          "Combining steps over time can add up.")
             lines = [f"Action plan (learning model, current likelihood {p:.0%})"]
             for n, (_, _, pp, ch) in enumerate(best, 1):
-                spoken.append(f"Plan {chr(64 + n)}: about {pp:.0%}. " + ". ".join(c[4] for c in ch) + ".")
                 st.markdown(f"**Plan {chr(64 + n)}: about {pp:.0%}** ({(pp - p) * 100:+.0f} points)")
                 lines.append(f"\nPlan {chr(64 + n)}: about {pp:.0%}")
                 for c in ch:
@@ -428,8 +311,6 @@ with tab1:
             st.caption("Plans only use things a person can actually change. Gender, marital status and similar "
                        "details are never suggested as things to change.")
 
-        if voice_on:
-            speak_button(" ".join(spoken) + " This is a learning tool, not a real lending decision.", tts_lang)
         st.info("💙 This is a learning tool trained on past decisions. It can't see your whole story, and real lenders "
                 "look at much more. Treat the result as something to explore, not a verdict on anyone.")
 
