@@ -29,8 +29,7 @@ streamlit run app/app.py
 
 ## App features
 Prediction with an action plan, model comparison, feature importance, fairness audit, cost-sensitive
-threshold, proxy detection, bias mitigation, scalability benchmark, model card, research-paper methods
-(KNN, SVM, AdaBoost, Naive Bayes, stacking, K-Best/RFE, cross-validation), and optional voice input/output.
+threshold, proxy detection, bias mitigation, scalability benchmark and model card.
 
 ## Progress
 - [ ] 1. EDA (`notebooks/01_eda.ipynb`)
