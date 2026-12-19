@@ -3,13 +3,9 @@ import pandas as pd
 import streamlit as st
 import itertools
 from sklearn.base import clone
-from sklearn.ensemble import (AdaBoostClassifier, GradientBoostingClassifier, RandomForestClassifier,
-                              StackingClassifier)
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_selection import RFE, SelectKBest, f_classif
-from sklearn.naive_bayes import GaussianNB
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.pipeline import Pipeline, make_pipeline
-from sklearn.svm import SVC
+from sklearn.pipeline import Pipeline
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
 from sklearn.model_selection import train_test_split
@@ -24,7 +20,7 @@ DISCLAIMER = ("Learning prototype trained on historical decisions from a public 
 
 
 def needs_scale(name):
-    return name.startswith(("Logistic", "KNN", "SVM"))
+    return name.startswith("Logistic")
 
 
 def engineer(df):
@@ -65,16 +61,6 @@ def build(file):
         models["Decision Tree" + sfx] = DecisionTreeClassifier(max_depth=4, class_weight=bal, random_state=42)
         models["Random Forest" + sfx] = RandomForestClassifier(n_estimators=200, class_weight=bal, random_state=42)
 
-    models["Naive Bayes"] = GaussianNB()
-    models["KNN"] = KNeighborsClassifier(n_neighbors=7)
-    models["SVM"] = SVC(probability=True, random_state=42)
-    models["AdaBoost"] = AdaBoostClassifier(n_estimators=150, random_state=42)
-    models["Gradient Boosting"] = GradientBoostingClassifier(random_state=42)
-    models["Stacking Ensemble"] = StackingClassifier(
-        estimators=[("lr", make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))),
-                    ("rf", RandomForestClassifier(n_estimators=100, random_state=42)),
-                    ("gb", GradientBoostingClassifier(random_state=42))],
-        final_estimator=LogisticRegression(max_iter=1000), cv=3)
 
     rows = []
     for name, m in models.items():
@@ -544,7 +530,7 @@ outcomes from applicant and loan attributes.
 mode (categorical) and median (loan amount). Skewed amounts log-transformed.
 
 **Models.** Logistic Regression, Decision Tree (depth 4) and Random Forest (200 trees), each with and without
-class weights, plus Naive Bayes, KNN, SVM, AdaBoost, Gradient Boosting and a Stacking Ensemble. Stratified 80/20 split, scaler fitted on training data only.
+class weights. Stratified 80/20 split, scaler fitted on training data only.
 
 **Intended use.** Learning, demonstration, discussion of fairness and bias.
 
@@ -567,13 +553,10 @@ with tab10:
     st.markdown("""
 | Method | Where it comes from |
 |---|---|
-| KNN, SVM, K-Best and RFE feature selection, K-fold cross-validation | Sinap (2024) comparative study |
-| AdaBoost, Gaussian Naive Bayes, SVM | Haque and Hassan (2024) |
-| Stacking ensemble | Stacking approach on Kaggle loan data (JoVE, 2025) |
+| K-Best and RFE feature selection, K-fold cross-validation | Sinap (2024) comparative study |
 | Subgroup thresholds for fairness | Ying (2024); Kozodoi et al. (2021) |
 """)
-    base_models = ["Logistic Regression", "Decision Tree", "Random Forest", "Naive Bayes", "KNN", "SVM",
-                   "AdaBoost", "Gradient Boosting"]
+    base_models = ["Logistic Regression", "Decision Tree", "Random Forest"]
     c1, c2, c3, c4 = st.columns(4)
     rm_model = c1.selectbox("Model", base_models, key="rm_model")
     rm_method = c2.selectbox("Feature selection", ["All features", "K-Best (ANOVA)", "RFE"], key="rm_method")
