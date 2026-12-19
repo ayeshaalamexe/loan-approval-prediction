@@ -2,10 +2,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 import itertools
-from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.feature_selection import RFE, SelectKBest, f_classif
-from sklearn.pipeline import Pipeline
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
 from sklearn.model_selection import train_test_split
@@ -186,9 +183,9 @@ st.sidebar.warning(DISCLAIMER)
 
 st.title("Loan Approval Prediction")
 st.caption(DISCLAIMER)
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9, tab10 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "🔮 Predict", "📊 Model comparison", "⭐ Feature importance", "⚖️ Fairness audit",
-    "💰 Cost & threshold", "🧬 Proxy detection", "🛠️ Bias mitigation", "⚡ Scalability", "📄 Model card", "🔬 Research methods"])
+    "💰 Cost & threshold", "🧬 Proxy detection", "🛠️ Bias mitigation", "⚡ Scalability", "📄 Model card"])
 
 # ---------- Predict ----------
 with tab1:
@@ -361,7 +358,7 @@ with tab4:
 # =====================================================================
 import time
 from sklearn.metrics import accuracy_score, f1_score
-from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.model_selection import cross_val_score
 
 
 def get_probs(b, name):
@@ -545,38 +542,3 @@ class weights. Stratified 80/20 split, scaler fitted on training data only.
 **Fairness checks.** Group selection rate, recall and false positive rate; proxy test; threshold-based mitigation.
 """)
     st.warning(DISCLAIMER)
-
-
-# ---------- Research methods ----------
-with tab10:
-    st.subheader("Methods from the research papers")
-    st.markdown("""
-| Method | Where it comes from |
-|---|---|
-| K-Best and RFE feature selection, K-fold cross-validation | Sinap (2024) comparative study |
-| Subgroup thresholds for fairness | Ying (2024); Kozodoi et al. (2021) |
-""")
-    base_models = ["Logistic Regression", "Decision Tree", "Random Forest"]
-    c1, c2, c3, c4 = st.columns(4)
-    rm_model = c1.selectbox("Model", base_models, key="rm_model")
-    rm_method = c2.selectbox("Feature selection", ["All features", "K-Best (ANOVA)", "RFE"], key="rm_method")
-    n_feat = len(b["X"].columns)
-    rm_k = c3.slider("Features to keep", 3, n_feat, min(8, n_feat), key="rm_k")
-    rm_folds = c4.slider("CV folds", 3, 10, 5, key="rm_folds")
-    if st.button("Run cross-validation"):
-        def make_pipe(method):
-            sel = "passthrough" if method == "All features" else (
-                SelectKBest(f_classif, k=rm_k) if method.startswith("K-Best")
-                else RFE(LogisticRegression(max_iter=1000), n_features_to_select=rm_k))
-            return Pipeline([("scale", StandardScaler()), ("sel", sel), ("model", clone(b["models"][rm_model]))])
-        cv = StratifiedKFold(rm_folds, shuffle=True, random_state=42)
-        out = {}
-        for meth in {"All features", rm_method}:
-            sc = cross_val_score(make_pipe(meth), b["X"], b["y"], cv=cv, scoring="f1")
-            out[meth] = {"F1 mean": sc.mean(), "F1 std": sc.std()}
-        st.dataframe(pd.DataFrame(out).T.round(3))
-        if rm_method != "All features":
-            pipe = make_pipe(rm_method).fit(b["X"], b["y"])
-            keep = b["X"].columns[pipe.named_steps["sel"].get_support()]
-            st.markdown("**Selected features:** " + ", ".join(keep))
-        st.caption("Selection happens inside each CV fold, so there is no data leakage.")
